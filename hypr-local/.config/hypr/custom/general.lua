@@ -10,6 +10,14 @@
 -- defaults stand. `package.loaded[...] = nil` lets `hyprctl reload` re-read an
 -- edited file instead of returning the cached module.
 
+hl.config({
+    input = {
+        kb_layout = "us,sk",
+        kb_variant = ",qwerty",
+        kb_options = "grp:alt_shift_toggle",
+    },
+})
+
 package.loaded["custom.look"] = nil
 pcall(require, "custom.look")
 
