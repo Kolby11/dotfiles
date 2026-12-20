@@ -7,3 +7,6 @@
 
 -- Prefer kitty. Upstream lists 'foot' first, which is why those binds opened foot.
 terminal = "~/.config/hypr/hyprland/scripts/launch_first_available.sh 'kitty -1' 'foot' 'alacritty' 'wezterm' 'konsole' 'kgx' 'uxterm' 'xterm'"
+
+-- Start DynamicShell as the desktop shell.
+hl.env("qsConfig", "DynamicShell")

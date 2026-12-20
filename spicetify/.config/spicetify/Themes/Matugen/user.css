@@ -2,18 +2,18 @@
  * Hyprland, so Spotify's own surfaces stay opaque for smooth rendering. */
 
 :root {
-    --matugen-background: #111414;
-    --matugen-surface: #111414;
-    --matugen-surface-container: #1d2020;
-    --matugen-surface-container-high: #272b2a;
-    --matugen-surface-container-highest: #323535;
-    --matugen-on-surface: #e1e3e2;
-    --matugen-primary: #96d1cc;
+    --matugen-background: #0f1418;
+    --matugen-surface: #0f1418;
+    --matugen-surface-container: #1b2024;
+    --matugen-surface-container-high: #252b2f;
+    --matugen-surface-container-highest: #30353a;
+    --matugen-on-surface: #dee3e8;
+    --matugen-primary: #90d6ff;
 
-    --spice-main: #111414 !important;
-    --spice-sidebar: #0c0f0e !important;
-    --spice-player: #1d2020 !important;
-    --spice-card: #272b2a !important;
+    --spice-main: #0f1418 !important;
+    --spice-sidebar: #090f12 !important;
+    --spice-player: #1b2024 !important;
+    --spice-card: #252b2f !important;
 }
 
 /* Keep each Spotify surface opaque; Hyprland applies the window opacity. */
@@ -56,7 +56,7 @@ body,
 
 button:hover,
 [role="button"]:hover {
-    background-color: #195854 !important;
+    background-color: #2dbefc !important;
 }
 
 /* Keep text and controls readable over the translucent layers. */
@@ -65,5 +65,5 @@ body,
 .encore-text-body-medium,
 .encore-text-title-small,
 .main-trackList-trackListRow {
-    color: #e1e3e2 !important;
+    color: #dee3e8 !important;
 }

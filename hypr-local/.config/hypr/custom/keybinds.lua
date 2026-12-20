@@ -40,6 +40,15 @@ hl.bind("SUPER + D", global("caelestia:launcher"))
 hl.bind("SUPER + D", exec("wofi --show drun"), { description = "App: Launcher" })
 
 -- Shell controls
+-- Upstream's restart runs `killall qs quickshell`, but on NixOS the process is
+-- named .quickshell-wra, so nothing was killed and every press stacked another
+-- shell. Match the real names, wait for them to exit, then start one.
+local qsNames = "'\\.quickshell-wra|\\.qs-wrapped|qs|quickshell'"
+replace_bind("CTRL + SUPER + R", exec(
+    "killall ydotool; pkill -x " .. qsNames .. "; " ..
+    "for i in $(seq 50); do pgrep -x " .. qsNames .. " >/dev/null || break; sleep 0.1; done; " ..
+    "pkill -9 -x " .. qsNames .. "; qs -c $qsConfig"
+), { description = "Shell: Restart widgets" })
 hl.bind("SUPER + Space", global("workspace, special"))
 hl.bind("SUPER + Comma", exec("qs -p /home/kolby/kshell ipc call sidebarLeft toggle"))
 hl.bind("SUPER + Period", exec("qs -p /home/kolby/kshell ipc call sidebarRight toggle"))
@@ -105,20 +114,33 @@ end
 -- Mouse move/resize are already present upstream and intentionally remain
 -- alongside the launcher-interrupt binds above.
 
--- Brightness
-replace_bind("XF86MonBrightnessUp", global("caelestia:brightnessUp"), { locked = true })
-replace_bind("XF86MonBrightnessDown", global("caelestia:brightnessDown"), { locked = true })
+-- Brightness: DynamicShell (shows its OSD); brightnessctl if the shell is down.
+-- These were caelestia:* global shortcuts, which nothing handles any more.
+replace_bind("XF86MonBrightnessUp",
+    exec("qs -c $qsConfig ipc call brightness increment || brightnessctl -c backlight s 5%+"),
+    { locked = true, repeating = true })
+replace_bind("XF86MonBrightnessDown",
+    exec("qs -c $qsConfig ipc call brightness decrement || brightnessctl -c backlight s 5%-"),
+    { locked = true, repeating = true })
 
 -- Audio and media
 replace_bind("XF86AudioRaiseVolume", exec("wpctl set-volume -l 1.5 @DEFAULT_AUDIO_SINK@ 5%+"),
     { locked = true })
 replace_bind("XF86AudioLowerVolume", exec("wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"),
     { locked = true })
-hl.bind("CTRL + SUPER + Space", global("caelestia:mediaToggle"), { locked = true })
-replace_bind("XF86AudioPlay", global("caelestia:mediaToggle"), { locked = true })
-replace_bind("XF86AudioPause", global("caelestia:mediaToggle"), { locked = true })
-hl.bind("CTRL + SUPER + Equal", global("caelestia:mediaNext"), { locked = true })
-replace_bind("XF86AudioNext", global("caelestia:mediaNext"), { locked = true })
-hl.bind("CTRL + SUPER + Minus", global("caelestia:mediaPrev"), { locked = true })
-replace_bind("XF86AudioPrev", global("caelestia:mediaPrev"), { locked = true })
-hl.bind("XF86AudioStop", global("caelestia:mediaStop"), { locked = true })
+hl.bind("CTRL + SUPER + Space", exec("qs -c $qsConfig ipc call mpris playPause || playerctl play-pause"), { locked = true })
+replace_bind("XF86AudioPlay", exec("qs -c $qsConfig ipc call mpris playPause || playerctl play-pause"), { locked = true })
+replace_bind("XF86AudioPause", exec("qs -c $qsConfig ipc call mpris playPause || playerctl play-pause"), { locked = true })
+hl.bind("CTRL + SUPER + Equal", exec("qs -c $qsConfig ipc call mpris next || playerctl next"), { locked = true })
+replace_bind("XF86AudioNext", exec("qs -c $qsConfig ipc call mpris next || playerctl next"), { locked = true })
+hl.bind("CTRL + SUPER + Minus", exec("qs -c $qsConfig ipc call mpris previous || playerctl previous"), { locked = true })
+replace_bind("XF86AudioPrev", exec("qs -c $qsConfig ipc call mpris previous || playerctl previous"), { locked = true })
+hl.bind("XF86AudioStop", exec("playerctl stop"), { locked = true })
+
+-- DynamicShell panels, using shortcuts that do not displace local app bindings.
+replace_bind("SUPER + A", global("quickshell:overviewAppsToggle"), { description = "Shell: Applications" })
+replace_bind("SUPER + V", global("quickshell:overviewClipboardToggle"), { description = "Shell: Clipboard" })
+replace_bind("SUPER + N", global("quickshell:notesToggle"), { description = "Shell: Notes" })
+replace_bind("SUPER + SHIFT + N", global("quickshell:notificationsToggle"), { description = "Shell: Notifications" })
+replace_bind("SUPER + Tab", global("quickshell:overviewToggle"), { description = "Shell: Overview" })
+replace_bind("SUPER + L", global("quickshell:lock"), { description = "Shell: Lock" })

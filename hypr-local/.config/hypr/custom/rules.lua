@@ -9,16 +9,25 @@ hl.layer_rule({
     xray = false,
 })
 
--- Match Kitty's 0.85 background_opacity. Kitty keeps its transparency inside
--- kitty.conf, while Zen and VS Code need a compositor-level opacity rule.
+-- The glass shell's layers get hyprglass on their main surface (custom/hyprglass.lua),
+-- which never draws on popups. Tooltips and menus shown as xdg_popups get
+-- Hyprland's own blur instead, cut to their visible pixels.
+hl.layer_rule({
+    match = { namespace = "^@mesh/glass-" },
+    blur_popups = true,
+    ignore_alpha = 0.02,
+})
+
+-- Zen and VS Code need a compositor-level opacity rule (Kitty keeps its own
+-- transparency in kitty.conf).
 hl.window_rule({
     match = { class = "^zen$" },
-    opacity = "0.85 0.85 0.85 override",
+    opacity = "1.0 1.0 1.0 override",
 })
 
 hl.window_rule({
     match = { class = "^(code|Code)$" },
-    opacity = "0.85 0.85 0.85 override",
+    opacity = "0.90 0.90 0.90 override",
 })
 
 hl.window_rule({
