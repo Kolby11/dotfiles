@@ -1,0 +1,12 @@
+[Unit]
+Description=End-4 backup desktop shell
+PartOf=graphical-session.target
+After=graphical-session.target
+Conflicts=mesh-shell.service
+
+[Service]
+Type=exec
+ExecStartPre=%h/.local/bin/desktop-shell prepare end4
+ExecStart=/run/current-system/sw/bin/qs -c ii --no-duplicate
+Restart=on-failure
+RestartSec=2

@@ -1,0 +1,17 @@
+[Unit]
+Description=Mesh desktop shell
+PartOf=graphical-session.target
+After=graphical-session.target
+Conflicts=end4-shell.service
+OnFailure=end4-shell.service
+StartLimitIntervalSec=60
+StartLimitBurst=3
+
+[Service]
+Type=exec
+# Give desktop apps a separate lifetime from the shell and its helpers.
+Environment="MESH_APP_LAUNCH_WRAPPER=systemd-run --user --scope --expand-environment=no --quiet --collect --"
+ExecStartPre=%h/.local/bin/desktop-shell prepare mesh
+ExecStart=%h/.local/bin/mesh-shell start
+Restart=always
+RestartSec=2

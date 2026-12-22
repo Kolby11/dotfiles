@@ -22,7 +22,7 @@ EOF
 }
 
 script_path=$(readlink -f "${BASH_SOURCE[0]}")
-repo_dir=$(git -C "$(dirname "$script_path")" rev-parse --show-toplevel)
+repo_dir=$(cd -- "$(dirname "$script_path")/../../.." && pwd -P)
 upstream_dir="${DOTFILES_UPSTREAM_DIR:-$repo_dir/hyprland-dotfiles}"
 upstream_url="${DOTFILES_UPSTREAM_URL:-https://github.com/end-4/dots-hyprland.git}"
 upstream_package_name=$(basename "$upstream_dir")
@@ -87,19 +87,14 @@ upstream_ignore_args=(
   --ignore='^\.config/starship\.toml$'
   --ignore='^\.config/illogical-impulse(/|$)'
   --ignore='^\.config/quickshell/ii/scripts/colors/switchwall\.sh$'
-  --ignore='^\.config/hypr/custom/(env|general|execs|keybinds|rules|variables)\.lua$'
+  --ignore='^\.config/hypr/custom/(env|general|execs|keybinds|rules|variables|hyprglass)\.lua$'
+  --ignore='^\.config/hypr/monitors\.lua$'
+  --ignore='^\.config/hypr/hyprland/execs\.lua$'
+  --ignore='^\.config/hypr/hypridle\.conf$'
+  --ignore='^\.config/hypr/shaders/(grayscale\.glsl|reading_mode\.sh)$'
   --ignore='^\.config/hypr/custom/scripts/__restore_video_wallpaper\.sh$'
   --ignore='^\.local/share(/|$)'
 )
-
-is_upstream_ignored() {
-  case "$1" in
-    .config/fish/config.fish|.config/fontconfig/*|.config/kitty/*|.config/matugen/*|.config/wlogout/*|.config/starship.toml|.config/illogical-impulse/*|.config/quickshell/ii/scripts/colors/switchwall.sh|.config/hypr/custom/env.lua|.config/hypr/custom/general.lua|.config/hypr/custom/execs.lua|.config/hypr/custom/keybinds.lua|.config/hypr/custom/rules.lua|.config/hypr/custom/variables.lua|.config/hypr/custom/scripts/__restore_video_wallpaper.sh|.local/share/*)
-      return 0
-      ;;
-  esac
-  return 1
-}
 
 ensure_upstream_repository() {
   if [[ ! -e "$upstream_dir" ]]; then
@@ -125,34 +120,90 @@ ensure_upstream_repository() {
   git -C "$upstream_dir" submodule update --init --recursive
 }
 
-prepare_upstream_targets() {
-  local backup_dir=''
-  local source relative target backup_target
+# Resolve a link's immediate destination, including dangling links, without
+# following any further links. Stow needs links to point at the package itself.
+link_destination() {
+  local destination
+  destination=$(readlink "$1")
+  if [[ "$destination" != /* ]]; then
+    destination="$(dirname "$1")/$destination"
+  fi
+  realpath -ms "$destination"
+}
 
-  while IFS= read -r -d '' source; do
-    relative="${source#"$upstream_dir/dots/"}"
-    is_upstream_ignored "$relative" && continue
+# Let Stow build the exact set of paths it manages in an empty directory.
+# This also honors package ignore rules and includes source symlinks.
+prepare_targets() (
+  local backup_kind=$1
+  shift
+  local staging backup_dir='' entry relative target source
+  staging=$(mktemp -d)
+  trap 'rm -rf -- "$staging"' EXIT
+  stow "$@" --target="$staging" --stow
+
+  backup_target() {
+    local target=$1 relative=$2 destination
+    if [[ -z "$backup_dir" ]]; then
+      mkdir -p "$HOME/.config"
+      backup_dir=$(mktemp -d "$HOME/.config/dotfiles-${backup_kind}backup.XXXXXX")
+      printf 'Backed up pre-Stow targets under %s\n' "$backup_dir"
+    fi
+    destination="$backup_dir/$relative"
+    mkdir -p "$(dirname "$destination")"
+    if [[ -L "$target" ]]; then
+      # An absolute destination keeps a relative link meaningful in its backup.
+      ln -s "$(link_destination "$target")" "$destination"
+      unlink "$target"
+    else
+      mv "$target" "$destination"
+    fi
+  }
+
+  # Handle directory conflicts before touching their children, so we never
+  # write through an old directory symlink into another checkout.
+  while IFS= read -r -d '' entry; do
+    relative="${entry#"$staging/"}"
     target="$HOME/$relative"
+    if [[ -L "$target" ]] || [[ -e "$target" && ! -d "$target" ]]; then
+      if [[ "$repo_dir/" == "$target/"* || "$upstream_dir/" == "$target/"* ]]; then
+        printf 'Cannot replace directory containing a dotfiles checkout: %s\n' "$target" >&2
+        return 1
+      fi
+      backup_target "$target" "$relative"
+    fi
+    mkdir -p "$target"
+  done < <(find "$staging" -mindepth 1 -type d -print0)
 
-    if [[ -e "$target" || -L "$target" ]] &&
-      [[ "$(readlink -f "$target")" == "$(readlink -f "$source")" ]]; then
+  while IFS= read -r -d '' entry; do
+    relative="${entry#"$staging/"}"
+    target="$HOME/$relative"
+    source=$(link_destination "$entry")
+    if [[ -L "$target" && "$(link_destination "$target")" == "$source" ]]; then
       continue
     fi
-
-    # The illogical-flake module used to copy regular files into $HOME. Move
-    # those files aside once, so Stow can take ownership without losing them.
-    # Personal paths are excluded above and are never moved by this function.
-    if [[ -f "$target" && ! -L "$target" ]] || [[ -L "$target" ]]; then
-      if [[ -z "$backup_dir" ]]; then
-        backup_dir=$(mktemp -d "$HOME/.config/dotfiles-backup.XXXXXX")
-        printf 'Backed up pre-Stow upstream files under %s\n' "$backup_dir"
-      fi
-      backup_target="$backup_dir/$relative"
-      mkdir -p "$(dirname "$backup_target")"
-      mv "$target" "$backup_target"
+    if [[ -e "$target" || -L "$target" ]]; then
+      backup_target "$target" "$relative"
+      # Link immediately so desktop services cannot recreate the old config
+      # before Stow runs its conflict check.
+      ln -s "$(realpath -ms --relative-to="$(dirname "$target")" "$source")" "$target"
     fi
-  done < <(find "$upstream_dir/dots" \( -type f -o -type l \) -print0)
-}
+  done < <(find "$staging" -type l -print0)
+
+  # Clean up the two legacy Yazi links created by the old package layout.
+  # Only migrate links to the old package paths; preserve unrelated files.
+  if [[ "$backup_kind" == local- && -L "$staging/.config/yazi/yazi.toml" ]]; then
+    for relative in yazi.toml .config/yazi/.config; do
+      target="$HOME/$relative"
+      [[ -L "$target" ]] || continue
+      source=$(link_destination "$target")
+      case "$source" in
+        "$repo_dir/yazi/yazi.toml"|"$HOME/.config/hyprland-dots/yazi/yazi.toml"|"$repo_dir/yazi/.config/yazi/.config"|"$HOME/.config/hyprland-dots/yazi/.config/yazi/.config")
+          backup_target "$target" "$relative"
+          ;;
+      esac
+    done
+  fi
+)
 
 stow_upstream() {
   if [[ ! -d "$upstream_dir/dots" ]]; then
@@ -160,56 +211,13 @@ stow_upstream() {
     return 1
   fi
 
-  prepare_upstream_targets
-  stow --dir="$upstream_dir" --target="$HOME" --no-folding \
-    "${upstream_ignore_args[@]}" --restow dots
-}
-
-prepare_local_targets() {
-  local backup_dir='' source relative target backup_target
-
-  for package in "${packages[@]}"; do
-    while IFS= read -r -d '' source; do
-      relative="${source#"$repo_dir/$package/"}"
-      target="$HOME/$relative"
-
-      if [[ -e "$target" || -L "$target" ]] &&
-        [[ "$(readlink -f "$target")" == "$(readlink -f "$source")" ]]; then
-        continue
-      fi
-
-      if [[ -f "$target" && ! -L "$target" ]]; then
-        if cmp -s "$source" "$target"; then
-          rm -f "$target"
-        else
-          if [[ -z "$backup_dir" ]]; then
-            backup_dir=$(mktemp -d "$HOME/.config/dotfiles-local-backup.XXXXXX")
-            printf 'Backed up pre-Stow local files under %s\n' "$backup_dir"
-          fi
-          backup_target="$backup_dir/$relative"
-          mkdir -p "$(dirname "$backup_target")"
-          mv "$target" "$backup_target"
-        fi
-        # Link immediately after moving the regular file. Some desktop
-        # services recreate their JSON config as soon as it disappears; the
-        # link prevents that race before Stow performs its conflict check.
-        ln -s --relative "$source" "$target"
-      elif [[ -L "$target" ]]; then
-        if [[ -z "$backup_dir" ]]; then
-          backup_dir=$(mktemp -d "$HOME/.config/dotfiles-local-backup.XXXXXX")
-          printf 'Backed up pre-Stow local links under %s\n' "$backup_dir"
-        fi
-        backup_target="$backup_dir/$relative"
-        mkdir -p "$(dirname "$backup_target")"
-        mv "$target" "$backup_target"
-        ln -s --relative "$source" "$target"
-      fi
-    done < <(find "$repo_dir/$package" -type f -print0)
-  done
+  local args=(--dir="$upstream_dir" --no-folding "${upstream_ignore_args[@]}")
+  prepare_targets '' "${args[@]}" dots
+  stow "${args[@]}" --target="$HOME" --restow dots
 }
 
 stow_local() {
-  prepare_local_targets
+  prepare_targets local- --dir="$repo_dir" --no-folding "${packages[@]}"
   stow "${stow_args[@]}" --restow "${packages[@]}"
 }
 

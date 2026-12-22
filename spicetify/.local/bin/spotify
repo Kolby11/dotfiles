@@ -30,24 +30,37 @@ fi
 mkdir -p "$(dirname "$mutable_dir")"
 marker="$mutable_dir/.spicetify-nix-source"
 source_id="$source_dir/.spotify-wrapped"
-needs_apply=0
-
-if [[ ! -x "$mutable_dir/.spotify-wrapped" || ! -f "$marker" || "$(<"$marker")" != "$source_id" ]]; then
-    replacement="${mutable_dir}.new.$$"
-    rm -rf "$replacement"
-    mkdir -p "$replacement"
-    cp -a "$source_dir/." "$replacement/"
-    # Nix store files are read-only; Spicetify modifies this copy in place.
-    chmod -R u+w "$replacement"
-    printf '%s\n' "$source_id" > "$replacement/.spicetify-nix-source"
-    if [[ -e "$mutable_dir" ]]; then
-        mv "$mutable_dir" "${mutable_dir}.old.$$"
-    fi
-    mv "$replacement" "$mutable_dir"
-    needs_apply=1
-fi
-
 export SPICETIFY_CONFIG="$config_dir"
+
+# Login preparation and a simultaneous click must never patch the same tree.
+# The completion marker is written only after a successful apply.
+exec 8>"$mutable_dir.prepare.lock"
+flock 8
+if [[ ! -x "$mutable_dir/.spotify-wrapped" || ! -s "$mutable_dir/Apps/xpui/spicetify-config.json" ||
+      ! -f "$marker" || "$(<"$marker")" != "$source_id" ]]; then
+    if spotify_running; then
+        # A profile upgrade can happen while the previous client is playing.
+        if [[ ${1:-} == --prepare-only ]]; then exit 0; fi
+    else
+        command -v spicetify >/dev/null || { echo "spotify: spicetify-cli missing" >&2; exit 1; }
+        replacement="$(mktemp -d "$mutable_dir.new.XXXXXXXX")"
+        cp -a "$source_dir/." "$replacement/"
+        chmod -R u+w "$replacement"
+        if [[ -e "$mutable_dir" ]]; then
+            mv "$mutable_dir" "$replacement.old"
+        fi
+        mv "$replacement" "$mutable_dir"
+        if ! spicetify backup apply --no-restart >"$mutable_dir/.apply.log" 2>&1; then
+            cat "$mutable_dir/.apply.log" >&2
+            mv "$mutable_dir" "$replacement.failed"
+            if [[ -d "$replacement.old" ]]; then mv "$replacement.old" "$mutable_dir"; fi
+            exit 1
+        fi
+        printf '%s\n' "$source_id" > "$marker"
+    fi
+fi
+exec 8>&-
+if [[ ${1:-} == --prepare-only ]]; then exit 0; fi
 
 # A failed Chromium start can leave these links behind even after the process
 # is gone. Remove only stale Spotify links; never touch them while our client
@@ -63,20 +76,6 @@ if ! spotify_running; then
         [[ -L "$singleton" ]] && unlink "$singleton"
     done
     [[ -S "$stale_socket" ]] && unlink "$stale_socket"
-fi
-
-if ! command -v spicetify >/dev/null 2>&1; then
-    printf 'spotify: spicetify-cli is not on PATH\n' >&2
-    exit 1
-fi
-
-# A newly copied Spotify version needs one initial patch. Existing launches
-# use the already-patched writable tree so startup stays reliable and quick.
-if (( needs_apply )); then
-    spicetify backup apply >/tmp/spicetify-apply.log 2>&1 || {
-        cat /tmp/spicetify-apply.log >&2
-        exit 1
-    }
 fi
 
 # Register a slightly lighter compositor opacity for Spotify before its

@@ -17,10 +17,15 @@ spotify_running() {
     return 1
 }
 
-spicetify restore backup apply >/tmp/spicetify-apply.log 2>&1 || {
+# Serialize Matugen updates with the launcher's background preparation.
+exec 8>"${SPICETIFY_MUTABLE_DIR:-$HOME/.local/share/spotify-spicetify}.prepare.lock"
+flock 8
+spicetify restore backup apply --no-restart >/tmp/spicetify-apply.log 2>&1 || {
     cat /tmp/spicetify-apply.log >&2
     exit 0
 }
+
+exec 8>&-
 
 # The mutable Spotify process watches the patched xpui bundle poorly; restart
 # the exact process started by our launcher so a new Matugen palette is visible

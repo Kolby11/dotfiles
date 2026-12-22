@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+set -euo pipefail
+export PATH="$HOME/.local/bin:$HOME/.nix-profile/bin:/run/current-system/sw/bin:$PATH"
+mode_file="${XDG_RUNTIME_DIR:?No graphical session}/desktop-shell-mode"
+
+select_shell() {
+    local service="$1-shell.service"
+    systemctl --user import-environment WAYLAND_DISPLAY HYPRLAND_INSTANCE_SIGNATURE DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XDG_DATA_DIRS PATH
+    systemctl --user reset-failed "$service" 2>/dev/null || true
+    systemctl --user start "$service"
+}
+
+case "${1:-status}" in
+    mesh|end4)
+        select_shell "$1"
+        ;;
+    restart)
+        if systemctl --user is-active --quiet end4-shell.service; then
+            systemctl --user restart end4-shell.service
+        else
+            systemctl --user reset-failed mesh-shell.service 2>/dev/null || true
+            systemctl --user restart mesh-shell.service
+        fi
+        ;;
+    prepare)
+        case "$2" in
+            mesh)
+                # Stop the previous End-4 instance, including one launched before
+                # these services existed. Do not kill unrelated Quickshell configs.
+                qs kill -c ii >/dev/null 2>&1 || true
+                for _ in {1..50}; do
+                    if ! qs list -c ii 2>/dev/null | grep -q '^Instance '; then break; fi
+                    sleep 0.1
+                done
+                if qs list -c ii 2>/dev/null | grep -q '^Instance '; then
+                    echo "End-4 is still running; refusing to overlap shells" >&2
+                    exit 1
+                fi
+                printf 'mesh\n' > "$mode_file"
+                ;;
+            end4)
+                printf 'end4\n' > "$mode_file"
+                hyprctl reload >/dev/null || true
+                hyprctl dispatch 'hl.dsp.exec_cmd("$HOME/.config/hypr/custom/scripts/__restore_video_wallpaper.sh")' >/dev/null 2>&1 || true
+                ;;
+            *) exit 2 ;;
+        esac
+        ;;
+    lock)
+        if systemctl --user is-active --quiet mesh-shell.service && mesh-shell lock; then
+            exit 0
+        fi
+        # Keep a compositor-native lock available if either shell is unavailable.
+        pidof hyprlock >/dev/null || exec hyprlock
+        ;;
+    status)
+        systemctl --user show mesh-shell.service end4-shell.service -p Id -p ActiveState -p SubState -p MainPID
+        ;;
+    *)
+        echo 'Usage: desktop-shell {mesh|end4|restart|lock|status}' >&2
+        exit 2
+        ;;
+esac

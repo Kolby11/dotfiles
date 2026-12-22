@@ -1,3 +1,12 @@
+-- Keep launchpad blur and tint on one layer throughout the compositor fade.
+hl.layer_rule({
+    match = { namespace = "^@mesh/launchpad#.*$" },
+    animation = "fade",
+    blur = true,
+    xray = false,
+    ignore_alpha = 0,
+})
+
 -- MESH publishes surface-local backdrop-filter regions through the KDE blur
 -- protocol. Hyprland additionally requires an explicit layer rule before it
 -- will blur layer surfaces and their promoted popup children.

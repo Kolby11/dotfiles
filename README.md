@@ -17,14 +17,18 @@ upstream layer.
 
 ## Bootstrap
 
-After cloning the repository to `~/.config/dotfiles`, install the management
-command and apply every package:
+After cloning the repository to `~/.config/dotfiles`, run the installer to
+migrate existing configuration and apply every package, including the
+management command:
 
 ```bash
 cd ~/.config/dotfiles
-stow --target="$HOME" stow-manager
-dotfiles apply
+./install.sh
 ```
+
+The installer requires GNU Stow. Run `./install.sh --upstream` to also
+clone or update the End-4 checkout using Git. Existing conflicting files and links are
+backed up automatically, and the installer can be run again after an update.
 
 ## Daily use
 
@@ -91,6 +95,11 @@ chosen look (or `looks/base/`). After `dotfiles apply look`, run `look set
 default` once to seed `active/` and the generated look files.
 
 ### Spicetify themes
+
+Hyprland runs `~/.local/bin/spotify --prepare-only` at login. It prepares
+updated Nix Spotify builds in the background without opening a window. The
+launcher reuses the patched copy and handles updates made during a session
+on the next launch. Matugen and the launcher share a lock while patching.
 
 - **default** -> the built-in `Matugen` theme (`Themes/Matugen/`, flat, palette from `matugen-spicetify.{css,ini}`).
 - **frutiger-aero** -> [Liquify](https://github.com/NMWplays/Liquify) (AGPL-3.0), vendored pinned at

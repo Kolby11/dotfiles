@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+set -euo pipefail
+mesh_root="${MESH_ROOT:-$HOME/projects/mesh}"
+export MESH_MODULE_GRAPH_PATH="${MESH_MODULE_GRAPH_PATH:-$mesh_root/config/module.json}"
+export PATH="$HOME/.local/bin:$HOME/.nix-profile/bin:/run/current-system/sw/bin:$PATH"
+runtime_paths="$HOME/.local/state/mesh/runtime-library-path"
+if [[ -r "$runtime_paths" ]]; then
+    export LD_LIBRARY_PATH="$(<"$runtime_paths")${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+else
+    export LD_LIBRARY_PATH="/run/opengl-driver/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+fi
+cd "$mesh_root"
+exec "$mesh_root/target/release/mesh-shell" "$@"

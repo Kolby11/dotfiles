@@ -22,6 +22,16 @@ hl.bind("CTRL + SUPER + Slash", exec("xdg-open ~/.config/illogical-impulse/confi
 hl.bind("CTRL + SUPER + ALT + Slash", exec("xdg-open ~/.config/hypr/custom/keybinds.lua"),
     { description = "Edit extra keybinds" })
 
+-- Remove the upstream Fuzzel and End-4 search actions.
+hl.unbind("SUPER + SUPER_L")
+hl.unbind("SUPER + SUPER_R")
+-- The mode file is created after Hyprland reads its config at login.
+local toggleApps = 'systemctl --user is-active --quiet mesh-shell.service && "$HOME/.local/bin/mesh-shell" surface toggle launcher'
+for _, key in ipairs({ "SUPER_L", "SUPER_R" }) do
+    hl.bind("SUPER + " .. key, exec(toggleApps),
+        { release = true, description = "Mesh: Toggle applications" })
+end
+
 -- Apps and launchers
 -- SUPER+T is left to upstream, which binds it to the `terminal` variable
 -- (kitty first, see custom/variables.lua). It used to be replace_bind'd to
@@ -39,16 +49,11 @@ hl.bind("SUPER + D", exec("$rofiScripts/launcher"))
 hl.bind("SUPER + D", global("caelestia:launcher"))
 hl.bind("SUPER + D", exec("wofi --show drun"), { description = "App: Launcher" })
 
--- Shell controls
--- Upstream's restart runs `killall qs quickshell`, but on NixOS the process is
--- named .quickshell-wra, so nothing was killed and every press stacked another
--- shell. Match the real names, wait for them to exit, then start one.
-local qsNames = "'\\.quickshell-wra|\\.qs-wrapped|qs|quickshell'"
-replace_bind("CTRL + SUPER + R", exec(
-    "killall ydotool; pkill -x " .. qsNames .. "; " ..
-    "for i in $(seq 50); do pgrep -x " .. qsNames .. " >/dev/null || break; sleep 0.1; done; " ..
-    "pkill -9 -x " .. qsNames .. "; qs -c $qsConfig"
-), { description = "Shell: Restart widgets" })
+-- Desktop shell selection. Mesh starts at login; End-4 is available on demand.
+local shellCommand = HOME .. "/.local/bin/desktop-shell"
+replace_bind("CTRL + SUPER + R", exec(shellCommand .. " restart"), { description = "Shell: Restart active shell" })
+replace_bind("CTRL + SUPER + SHIFT + M", exec(shellCommand .. " mesh"), { description = "Shell: Switch to Mesh" })
+replace_bind("CTRL + SUPER + SHIFT + E", exec(shellCommand .. " end4"), { description = "Shell: Switch to End-4" })
 hl.bind("SUPER + Space", global("workspace, special"))
 hl.bind("SUPER + Comma", exec("qs -p /home/kolby/kshell ipc call sidebarLeft toggle"))
 hl.bind("SUPER + Period", exec("qs -p /home/kolby/kshell ipc call sidebarRight toggle"))
@@ -143,4 +148,26 @@ replace_bind("SUPER + V", global("quickshell:overviewClipboardToggle"), { descri
 replace_bind("SUPER + N", global("quickshell:notesToggle"), { description = "Shell: Notes" })
 replace_bind("SUPER + SHIFT + N", global("quickshell:notificationsToggle"), { description = "Shell: Notifications" })
 replace_bind("SUPER + Tab", global("quickshell:overviewToggle"), { description = "Shell: Overview" })
-replace_bind("SUPER + L", global("quickshell:lock"), { description = "Shell: Lock" })
+replace_bind("SUPER + L", exec(shellCommand .. " lock"), { description = "Shell: Lock" })
+
+-- Mesh generates profile-aware compositor settings. On a reload, apply them
+-- only when Mesh is selected, so End-4 restores its original window settings.
+local runtime = os.getenv("XDG_RUNTIME_DIR")
+local modeFile = runtime and io.open(runtime .. "/desktop-shell-mode", "r")
+if modeFile then
+    local mode = modeFile:read("*l")
+    modeFile:close()
+    if mode == "mesh" then
+        local generated = HOME .. "/.config/hypr/mesh/generated.lua"
+        if is_file_exists(generated) then
+            -- Hyprland reconciles the declared plugin list on every reload.
+            -- Mesh only declares Hyprglass while absent, which otherwise
+            -- alternates load/unload forever once the plugin is available.
+            local glass = "/run/current-system/sw/lib/hyprglass.so"
+            if hl.plugin and hl.plugin.hyprglass and hl.plugin.load and is_file_exists(glass) then
+                pcall(hl.plugin.load, glass)
+            end
+            pcall(dofile, generated)
+        end
+    end
+end

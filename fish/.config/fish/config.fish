@@ -2,6 +2,8 @@
 #
 # End-4's auto-Hypr.fish and fish_variables remain in the upstream Stow layer;
 # this file is local so the upstream shell cannot replace our prompt setup.
+fish_add_path --path "$HOME/.local/bin"
+
 if status is-interactive
     # No greeting
     set fish_greeting
